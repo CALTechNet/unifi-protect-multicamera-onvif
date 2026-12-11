@@ -3,6 +3,7 @@ from pathlib import Path
 import importlib.util
 import json
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +13,9 @@ spec.loader.exec_module(patch)
 
 assert len(patch.edits) >= 17, "7.1 patch entries lost"
 assert len(patch.protect_7_3_edits()) >= 18, "7.3 patch entries lost"
+v74 = patch.protect_7_4_edits()
+assert any(old == patch.ADOPT_7_4 for _, old, _ in v74), "7.4 adoption anchor missing"
+assert any("/third-party-cameras/probe" in new and "assertSafeOutboundUrl" in new for _, _, new in v74)
 assert any("RTSP-only" in label for label, _, _ in patch.edits)
 assert any("RTSP-only" in label for label, _, _ in patch.protect_7_3_edits())
 
@@ -19,7 +23,7 @@ with tempfile.TemporaryDirectory() as folder:
     before = Path(folder) / "unsupported.js"
     after = Path(folder) / "patched.js"
     before.write_text("unsupported version", encoding="utf-8")
-    run = subprocess.run(["python3", str(ROOT / "patch_onvif.py"),
+    run = subprocess.run([sys.executable, str(ROOT / "patch_onvif.py"),
                           "--input", str(before), "--output", str(after)],
                          capture_output=True, text=True)
     assert run.returncode != 0, "Unknown bundle must be rejected"

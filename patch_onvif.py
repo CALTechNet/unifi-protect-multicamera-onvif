@@ -411,6 +411,158 @@ def protect_7_3_edits():
     return changes
 
 
+ADOPT_7_4 = 't.adopt=async(e,t)=>{const{store:r}=e,{username:o,password:l}=t;try{let C,R,b;'
+
+
+def protect_7_4_edits():
+    prior = protect_7_3_edits()
+    edits = prior[:4]
+
+    def replace(label, before, after):
+        edits.append((label, before, after))
+
+    def insert(label, before, insertion):
+        replace(label, before, before + insertion)
+
+    # Adapt the existing 7.3 helper to the 7.4 module bindings and normalized host payload.
+    probe = prior[4][2].split(RTSP_CAMERA_7_3, 1)[0]
+    probe = probe.replace('T.debug(', 'I.debug(').replace('n.default.ok(', 's.default.ok(')
+    probe = probe.replace('(0,p.getCameraDetails)', '(0,m.getCameraDetails)')
+    probe = probe.replace('new s.UnauthorizedError', 'new c.UnauthorizedError')
+    probe = probe.replace('camera, host} = request', 'camera} = request')
+    probe = probe.replace(': host.split(":");', ': [request.hostname, request.port];')
+    rtsp_camera = RTSP_CAMERA_7_3.replace('s.BadRequestError', 'r(351737).BadRequestError')
+    adopt = 't.adopt=async(e,t)=>{const{store:r}=e,{username:o,password:l}=t;try{let C,R,b;'
+    replace('register probe and read manual RTSP options', adopt, probe + rtsp_camera +
+            't.adopt=async(e,t)=>{const{store:r}=e;let{username:o,password:l}=t;'
+            'const __rtsp=t.rtspOnly?readRtspCamera(t):null;try{let C,R,b;')
+    insert('subscribe to probe', '"thirdPartyCameras.adopt":l.adopt,', '"thirdPartyCameras.probe":l.probe,')
+
+    read_details = 'const D=await(0,m.getCameraDetails)(R,b.toString(),o,l,{fetchHwAddress:!0});'
+    replace('fetch selected snapshots or use validated RTSP metadata', read_details, '''
+      if(__rtsp) { R=__rtsp.host; b=__rtsp.port; o=__rtsp.username; l=__rtsp.password; }
+      const D=__rtsp?{success:true,name:__rtsp.name,ptz:false,errors:[],streams:__rtsp.streams}:
+        await(0,m.getCameraDetails)(R,b.toString(),o,l,
+          {fetchHwAddress:!0,snapshotProfileTokens:t.profileTokens});''')
+    selection = prior[7][2].replace('{...C', '{...D').replace('streams:C.streams', 'streams:D.streams')
+    selection = selection.replace(' : C;', ' : D;').replace('const b=(0,h.getStreamData)', 'const O=(0,y.getStreamData)')
+    selection = selection.replace('const __sourceStreams=__rtsp?.streams??t.manualStreams;', '''
+      const __sourceStreams=__rtsp?.streams??t.manualStreams?.map(stream=>{
+        const url=new URL(stream.uri);
+        url.username=url.password=url.hash="";
+        return {...stream,uri:url.href};
+      });''')
+    replace('select the requested ONVIF or RTSP profiles', 'const O=(0,y.getStreamData)(D);', selection)
+
+    mac = ('await(0,f.getMAC)(R,{cameraDetails:D,store:r,'
+           'findArpMacAliasOwner:t=>(0,v.findAdoptedCameraByArpMac)(e,t)})')
+    identity = ('L=D.snapshotUri,k=' + mac + ',F=k?(0,v.findCameraByArpMacForAdoption)(e,k):void 0;'
+                'C=await(0,E.onvifResolveAdoptionCamera)(r,C,k,F,I),')
+    replace('keep stable separate camera identities and selected snapshot', identity, '''
+      L=__manual?null:M.snapshotUri??D.snapshotUri,k=__rtsp?__rtsp.mac:''' + mac + ''';
+      const __secondary=!!(t.macSalt||__rtsp);
+      const __cameraMac=!__rtsp&&k&&t.macSalt?(e=>''' + SALTED_MAC + ''')(k):k;
+      const F=!__secondary&&k?(0,v.findCameraByArpMacForAdoption)(e,k):void 0;
+      C=await(0,E.onvifResolveAdoptionCamera)(r,__secondary?void 0:C,__cameraMac,F,I),''')
+    replace('skip ONVIF imaging for RTSP-only inputs',
+            'if(!C.isPairedWithAiPort)try{const e=await(0,p.createOnvifConnection)',
+            'if(!__rtsp&&!C.isPairedWithAiPort)try{const e=await(0,p.createOnvifConnection)')
+    replace('use selected stream capabilities', '(0,S.getOnvifDefaultCameraSettings)(e.store,D,w,B,G);',
+            '(0,S.getOnvifDefaultCameraSettings)(e.store,__details,w,B,G);'
+            'if(j&&__rtsp){j.featureFlags.hasMotionDetection=false;j.recordingSettings.enableMotionDetection=false}')
+    replace('persist the selected profiles and audio',
+            'rtspUrlLQ:null==N?void 0:N.uri,profileTokenLQ:null==N?void 0:N.profileToken,snapshotUrl:L',
+            'rtspUrlLQ:N?.uri??(__override?null:void 0),profileTokenLQ:N?.profileToken??(__override?null:void 0),'
+            'snapshotUrl:L,...__override?{manualProfileOverride:!0,hasAudio:!!M.hasAudio}:{}')
+    replace('refresh selected profile capabilities', '(0,_.seedAvailableProfiles)(C,{overwriteExisting:!0}).catch',
+            '(__rtsp?Promise.resolve():__seedAdoptedProfiles(C,__selected)).catch')
+
+    insert('preserve manual streams during sync',
+           't.syncOnvifCameraConfig=async(e,t,r,a={})=>{var y,E,S,T;if(!r.success)return;',
+           'if(t.thirdPartyCameraInfo.profileToken?.startsWith("manual-"))return;')
+    replace('preserve a selected profile snapshot during sync', 'let O=!1,w=!1,M=!1;(null!==(y=r.snapshotUri)',
+            'let O=!1,w=!1,M=!1;(!_.manualProfileOverride||!_.snapshotUrl)&&(null!==(y=r.snapshotUri)')
+    edits.extend(prior[15:17])
+    replace('preserve profiles when the camera IP changes', prior[17][1].replace('(0,u.getStreamData)', '(0,p.getStreamData)'),
+            prior[17][2].replace('(0,u.getStreamData)', '(0,p.getStreamData)'))
+    edits.extend(prior[18:20])
+
+    permissions = '''(0,I.validateUserPermission)(c.AccessMode.CREATE,"camera"),
+      (0,_.validateGranularUserPermission)(d.GranularAccess.SETTINGS_EDIT,c.AccessMode.CREATE,
+        s.NvrDecalModel.modelKey,n.CameraDecalModel.modelKey),'''
+    # Keep Protect 7.4's outbound URL validation in both host-based routes.
+    stock_host = '''(e=>{if("string"!=typeof e||!e)throw new u.BadRequestError("Invalid camera host");let t;try{t=new URL(`http://${e}`)}catch{throw new u.BadRequestError("Invalid camera host")}if(t.username||t.password||"/"!==t.pathname||t.search||t.hash)throw new u.BadRequestError("Invalid camera host");return t})(o);await(0,T.assertSafeOutboundUrl)(t.origin,{logger:this.logger}),n={hostname:t.hostname,port:t.port||"80",username:i,password:a,user:e.user}}'''
+    validate_host = '''async function __validatePickerHost(value, logger) {
+      if(typeof value!=="string"||!value) throw new u.BadRequestError("Invalid camera host");
+      let url;
+      try { url=new URL(`http://${value}`); }
+      catch { throw new u.BadRequestError("Invalid camera host"); }
+      if(url.username||url.password||url.pathname!=="/"||url.search||url.hash)
+        throw new u.BadRequestError("Invalid camera host");
+      await (0,T.assertSafeOutboundUrl)(url.origin,{logger});
+      return url;
+    }
+    async function __validatePickerStreams(streams, hostname, logger) {
+      if(!streams) return;
+      if(streams.length<1||streams.length>2) throw new u.BadRequestError("Select one or two streams.");
+      for(const stream of streams) {
+        let url;
+        try { url=new URL(stream.uri); }
+        catch { throw new u.BadRequestError("Invalid RTSP stream URL"); }
+        if(!/^rtsps?:$/.test(url.protocol)||url.hostname.toLowerCase()!==hostname.toLowerCase())
+          throw new u.BadRequestError("RTSP streams must use the selected camera host.");
+        await __validatePickerHost(url.host,logger);
+      }
+    }
+    '''
+    replace('pass adoption options after stock outbound validation', stock_host,
+            '''await __validatePickerHost(o,this.logger);
+      n={hostname:t.hostname,port:t.port||"80",username:i,password:a,user:e.user};}
+      const options=e.body;
+      if(options.rtspOnly&&r) throw new u.BadRequestError("RTSP-only sources require a host.");
+      if(options.rtspOnly&&!options.manualStreams) throw new u.BadRequestError("Supply an RTSP stream URL.");
+      await __validatePickerStreams(options.manualStreams,n.camera?.host??n.hostname,this.logger);
+      Object.assign(n,{profileTokens:options.profileTokens,macSalt:options.macSalt,
+        rtspOnly:options.rtspOnly,manualStreams:options.manualStreams});''')
+    routes = validate_host + '''
+      C.route({method:E.MethodNames.POST,path:"/third-party-cameras/probe",
+        description:"Probe an ONVIF camera for available streams",summary:"Probe ONVIF streams",tags:R,
+        schema:{requestBody:{content:{[y.ContentTypes.JSON]:{schema:b}}},
+          responses:(0,f.defaultJsonResponse)({[S.StatusCodes.OK]:{description:"Probe result"},
+            [S.StatusCodes.BAD_REQUEST]:{description:"Unsupported camera"}})},
+        handlers:[''' + permissions + '''(0,g.createPayloadValidator)("body",b),async function(req,res){
+          const {id,host,username,password}=req.body;
+          const camera=id?this.store.findByPk("camera",id):null;
+          if(id&&!camera) throw new p.NotFoundError({info:{entity:"camera",id}});
+          let target={camera};
+          if (!camera) {
+            const url=await __validatePickerHost(host,this.logger);
+            target={hostname:url.hostname,port:url.port||"80"};
+          }
+          const result=await(0,l.publish)("thirdPartyCameras.probe",{
+            ...target,username,password,user:req.user});
+          result?res.json(result):res.status(400).end();
+        }]});
+      C.route({method:E.MethodNames.GET,path:"/third-party-cameras/onvif-helper",
+        description:"ONVIF onboarding helper UI",summary:"ONVIF onboarding helper UI",tags:R,
+        schema:{responses:(0,f.defaultJsonResponse)({[S.StatusCodes.OK]:{description:"HTML page"}})},
+        handlers:[''' + permissions + '''async function(req,res){
+          res.setHeader("Content-Type","text/html; charset=utf-8");
+          let html = __onvifPickerHtml;
+          try {
+            html = process.getBuiltinModule("node:fs").readFileSync(
+              "/etc/unifi-protect/onvif-mod/onvif_helper.html", "utf8");
+          } catch { /* Use the embedded picker if the override file is absent. */ }
+          res.status(200).end(html);
+        }]});
+      '''
+    register = 't.json(a.apiSerialize())}]}),t.thirdPartyCamerasRouter=C}'
+    replace('register authenticated picker and probe', register, 't.json(a.apiSerialize())}]});' +
+            'const __onvifPickerHtml=' + json.dumps(HTML) + ';' + routes + 't.thirdPartyCamerasRouter=C}')
+    return edits
+
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build a patched copy of the Protect service bundle.")
     parser.add_argument("--input", type=Path, default=Path("/usr/share/unifi-protect/app/service.js"))
@@ -422,7 +574,12 @@ def main():
         parser.error("--input and --output must not refer to the same file")
 
     src = args.input.read_text(encoding="utf-8")
-    changes = protect_7_3_edits() if ADOPT_7_3 in src else edits
+    if ADOPT_7_4 in src:
+        changes = protect_7_4_edits()
+    elif ADOPT_7_3 in src:
+        changes = protect_7_3_edits()
+    else:
+        changes = edits
     for label, old, new in changes:
         count = src.count(old)
         if count != 1:
