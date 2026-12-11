@@ -124,6 +124,29 @@ nothing and sends nothing anywhere else.
 
 ---
 
+## Optional local live-view buffer
+
+On Protect 7.4.114, some third-party streams can freeze on the dashboard when the
+local player repeatedly tries to catch up. The optional `tools/patch_live_buffer.py`
+adjusts the local browser playback target and starts from the newest continuous buffered
+range. On one Protect console, a 2.3-second target stopped multi-second freezes while
+the three live audio tracks continued to decode. It adds delay to local playback.
+
+Copy `tools/live-buffer.example.json` and set `live_buffer_seconds` to a number between
+1 and 5. Build against the original `swai-7.4.46.js` from your installed Protect build.
+The script validates the exact bundle and creates a separate output file.
+
+```sh
+python3 tools/patch_live_buffer.py --config tools/live-buffer.example.json \
+  --input ./swai-7.4.46.js --output ./swai-7.4.46.patched.js
+node --check ./swai-7.4.46.patched.js
+```
+
+Back up the installed JavaScript asset before replacing it with the checked output.
+Refresh the browser without cached assets after the replacement. Restore the original
+asset and refresh again to roll back. An update can replace the asset, so verify the
+new firmware and bundle before applying the patch again.
+
 ## Uninstall / rollback
 
 ```bash
