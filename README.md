@@ -36,7 +36,7 @@ After you authenticate to an ONVIF device you get a lightweight web page that:
 | | |
 |---|---|
 | Console-tested | UniFi Protect **7.1.83** (Debian 11, ARM64) and **7.3.74** (Debian 13, ARM64, UDM Pro Max) |
-| Offline-verified | UniFi Protect **7.3.74** (Debian 11 and 13, ARM64) |
+| Offline-verified | UniFi Protect **7.3.74** and **7.4.114** (Debian 11 and 13, ARM64) |
 | Node | the one Protect ships (`/usr/bin/node24`, Node 24) |
 | Modifies | `/usr/share/unifi-protect/app/service.js` and installs the helper HTML under `/etc/unifi-protect/onvif-mod/` |
 
@@ -49,6 +49,10 @@ For 7.3.74, the official Debian 13 ARM64 bundle has passed an offline patch and 
 syntax check with RTSP-only support included. The contributor also reported a successful
 live ONVIF multi-lens test on a UDM Pro Max with an AXIS P3715-PLVE. **Live RTSP-only
 recording and playback have not been confirmed on a console.**
+On 7.4.114, the restored helper was tested on Debian 13 ARM64 by probing a Reolink TrackMix and
+listing its Main, Sub, and AutoTrack profiles. The 7.4 routes use Protect's outbound host validation
+and require RTSP URLs to address the selected camera. Adoption on this build was checked with a
+mocked router and subscriber.
 See [How it works](#how-it-works) and [`SECURITY.md`](SECURITY.md) for the supported-version policy.
 
 > ⚠️ **This is an unofficial modification of Ubiquiti's bundled code.** A Protect upgrade
@@ -275,6 +279,7 @@ release tags; the latest tested state always lives on `main`.
 |---|---|
 | **7.1.83** | ✅ Supported — developed and tested against this build |
 | **7.3.74** | ONVIF multi-lens console-tested on Debian 13 ARM64; RTSP-only patching and Node syntax validated offline; live RTSP-only adoption/recording not yet verified. |
+| **7.4.114** | Live picker and ONVIF probe checked on Debian 13 ARM64. Debian 11 and 13 bundles patched and syntax-checked offline. Live adoption and RTSP-only recording are unverified. |
 | Other 7.1.x | Not validated. **7.1.87 has a report of incorrect stream selection** ([#16](https://github.com/CALTechNet/unifi-protect-multicamera-onvif/issues/16)); anchor and syntax checks alone do not confirm behavior. |
 | Other versions | Untested |
 

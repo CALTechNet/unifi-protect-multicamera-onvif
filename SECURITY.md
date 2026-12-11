@@ -10,6 +10,7 @@ of this repo (there are none; the latest tested state always lives on `main`).
 |---|---|
 | **7.1.83** | ✅ **Supported** — developed and tested against this build |
 | **7.3.74** | ONVIF multi-lens console-tested on Debian 13 ARM64; RTSP-only patch and Node syntax checked offline against the official Debian 13 ARM64 bundle. RTSP-only recording/playback is untested on hardware. |
+| **7.4.114** | Authenticated picker and ONVIF profile discovery tested on Debian 13 ARM64. Debian 11 and 13 bundles patched and syntax-checked offline. Live adoption and RTSP-only recording are unverified. |
 | Other 7.1.x | **Not verified**; a report on **7.1.87** indicates stream-selection errors even after successful adoption ([#16](https://github.com/CALTechNet/unifi-protect-multicamera-onvif/issues/16)). Anchor matching is not a compatibility guarantee. |
 | Other versions | Untested |
 
